@@ -8,7 +8,7 @@
 
 Close a window or quit an app directly from Mission Control on Apple silicon Macs running macOS 15 or later. [Check compatibility](#compatibility).
 
-**[Download v0.8.1 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.8.1/WindowDismiss-0.8.1-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
+**[Download v0.9.0 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.9.0/WindowDismiss-0.9.0-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
 
 | In Mission Control | Button | Hover and press | Optional mouse shortcut |
 | --- | --- | --- | --- |
@@ -17,9 +17,16 @@ Close a window or quit an app directly from Mission Control on Apple silicon Mac
 
 Quitting sends a normal quit request. Apps can prompt you to save or cancel. Finder is excluded from quitting.
 
+## New in v0.9.0
+
+- **Guided installation.** Follow the arrow in the DMG to drag WindowDismiss into Applications. When updating, choose **Replace** to avoid a second copy.
+- **Download & Quit.** Starting with v0.9.0, you can download a newer release directly from the menu bar. WindowDismiss checks the file size and SHA-256 against GitHub’s release metadata, opens the DMG and quits so you can replace the app.
+
+**Coming from v0.8.1 or earlier?** [Install v0.9.0 manually](#install-from-the-dmg) this time. Download & Quit will be available for the next update.
+
 ## Compatibility
 
-Starting with v0.8.1, a single DMG targets **macOS 15 and later on Apple silicon**. Intel Macs are unsupported. This release changes the minimum macOS version without changing the controls.
+The DMG targets **macOS 15 and later on Apple silicon**. Intel Macs are unsupported.
 
 | macOS | Test status |
 | --- | --- |
@@ -32,7 +39,7 @@ Mission Control and Accessibility behavior may vary between macOS versions. If s
 ## Shortcuts and updates
 
 - **W replaces X** for closing a window. Hover over the thumbnail and press **W** or **Q** without Command. The red × button still closes a single window.
-- **Check for Updates…** shows the installed version next to the menu item. Click to compare it with the latest public GitHub release.
+- **Check for Updates…** shows the installed version next to the menu item. Click to compare it with the latest public GitHub release. When a newer version is available, choose **Download & Quit**, **View on GitHub** or **Later**. If the DMG or its checksum is missing, use **View on GitHub**.
 - **Repair Accessibility Access…** helps when an old permission entry stops working. [Restore access after an update](#restore-access-after-an-update).
 
 ## Menu bar controls
@@ -58,21 +65,25 @@ To change languages, open **Language** in the WindowDismiss menu bar menu. Choos
 
 ## Install from the DMG
 
-WindowDismiss 0.8.1 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+WindowDismiss 0.9.0 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
 
-1. Download the DMG from the [official v0.8.1 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.8.1).
+1. Download the DMG from the [official v0.9.0 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.9.0).
 2. Check the download using the command below. If the check fails, stop and discard the file.
-3. If updating, quit WindowDismiss first. Open the DMG, drag **WindowDismiss** into **Applications**, eject the disk image and open the app from Applications.
+3. If an older copy is running, quit it from the menu bar. Open the DMG.
+4. Drag **WindowDismiss** onto **Applications**. If Finder asks, choose **Replace**. **Keep Both** leaves two copies installed.
+5. Eject the disk image and launch **WindowDismiss** from Applications.
+
+**Using Download & Quit?** The app saves the verified DMG in Downloads and opens it for you. Continue at step 4. If you cancel the download or verification fails, the app stays open.
 
 **Updating?** If the buttons disappear or shortcuts stop working, [restore access after an update](#restore-access-after-an-update).
 
 <details>
-<summary>Verify the v0.8.1 download in Terminal</summary>
+<summary>Verify the v0.9.0 download in Terminal</summary>
 
-If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.8.1-arm64.dmg: OK`.
+If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.9.0-arm64.dmg: OK`.
 
 ```sh
-cd ~/Downloads && echo '89c60216a412bede9fb21916b97f384fa207a0bca28942588fb92ef794bb6d26  WindowDismiss-0.8.1-arm64.dmg' | shasum -a 256 -c -
+cd ~/Downloads && echo 'da992a19fbe6e30734684b0862a06eeb14195deb14a08df4d9a355f53cdc3569  WindowDismiss-0.9.0-arm64.dmg' | shasum -a 256 -c -
 ```
 
 A match confirms the file matches the release checksum. It cannot establish that the software is safe.
@@ -102,7 +113,7 @@ This creates an exception for the app. Leave system-wide protections enabled.
 
 Build on an Apple silicon Mac with Xcode or the Xcode Command Line Tools. The build script reads the deployment target from `LSMinimumSystemVersion` in `Info.plist`. The build uses Apple tools and frameworks only. If needed, run `xcode-select --install` first.
 
-1. [Download the v0.8.1 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.8.1.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.8.1/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.8.1/build.command) before running them.
+1. [Download the v0.9.0 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.9.0.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.9.0/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.9.0/build.command) before running them.
 2. In Finder, right-click the extracted folder and choose **Services → New Terminal at Folder**. Alternatively, type `cd ` with a trailing space in Terminal, drag the folder into Terminal and press Return.
 3. Run this line to build the app and reveal it in Finder.
 
@@ -114,7 +125,7 @@ Drag the selected app into **Applications** and open it. Rebuilding can change t
 
 ## Privacy and permissions
 
-**Window management works offline.** **Check for Updates…** shows the installed version and contacts GitHub only when clicked. The request retrieves the latest public release without sending window titles or preferences. GitHub receives standard connection information such as your IP address. If an update is available, you can open the release page yourself. There are no automatic checks, downloads or installations.
+**Window management works offline.** **Check for Updates…** shows the installed version and contacts GitHub only when clicked. The request retrieves the latest public release without sending window titles or preferences. GitHub receives standard connection information such as your IP address. Choosing **Download & Quit** requests the DMG from GitHub. Checks and downloads require your action. Installation is always manual.
 
 The app sends no analytics and captures no screenshots. It handles window titles and positions in memory. Language, display and shortcut preferences are saved locally.
 
@@ -151,12 +162,14 @@ To uninstall, turn off **Open at Login**, revoke access, quit WindowDismiss and 
 
 ## Development
 
-Run `xcrun swift -D TEST main.swift` to test version comparisons, permission reset scope, language selection, login item states, window matching, pointer targeting, key repeat handling, button visibility, sizing and middle-click actions. To regenerate the icon, run `zsh icon.command` before building.
+Run `xcrun swift -D TEST main.swift` to test version comparisons, update verification, permission reset scope, language selection, login item states, window matching, pointer targeting, key repeat handling, button visibility, sizing and middle-click actions. To regenerate the icon, run `zsh icon.command` before building.
+
+To package the DMG, install `dmgbuild==1.6.5` in a Python virtual environment, activate it and run `zsh package.command`. The script builds a fresh app, embeds the license and source archive, and verifies the image and app signature before writing to `releases/`. Packaging tools are not required to run WindowDismiss.
 
 ## License
 
 Copyright © 2026 egepmr.
 
-Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.8.1](https://github.com/egepmr/WindowDismiss/tree/v0.8.1).
+Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.9.0](https://github.com/egepmr/WindowDismiss/tree/v0.9.0).
 
 Releases through **v0.7.0** remain available under their original [MIT license](https://github.com/egepmr/WindowDismiss/blob/v0.7.0/LICENSE). This change does not alter the terms of those releases.

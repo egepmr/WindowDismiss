@@ -1,4 +1,4 @@
-WindowDismiss 0.8.1
+WindowDismiss 0.9.0
 Copyright (C) 2026 egepmr
 SPDX-License-Identifier: GPL-3.0-or-later
 

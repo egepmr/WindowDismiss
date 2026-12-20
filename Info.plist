@@ -5,9 +5,10 @@
 <key>CFBundleIdentifier</key><string>io.github.egepmr.WindowDismiss</string>
 <key>CFBundleExecutable</key><string>WindowDismiss</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>11</string>
-<key>CFBundleShortVersionString</key><string>0.8.1</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 egepmr · GPL-3.0-or-later</string>
+<key>LSFileQuarantineEnabled</key><true/>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 </dict></plist>

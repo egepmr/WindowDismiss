@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Carbon.HIToolbox
 import Cocoa
+import CryptoKit
 import ServiceManagement
 
 typealias AX = AXUIElement
@@ -202,10 +203,66 @@ enum Language:String, CaseIterable {
     }
 }
 
+struct UpdateDownload {
+    let url: URL
+    let digest: String
+    let size: Int
+
+    func verify(_ data: Data) -> Bool {
+        data.count == size && SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined() == digest
+    }
+
+    func save() async throws -> URL {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 180
+        let session = URLSession(configuration:config)
+        defer { session.finishTasksAndInvalidate() }
+        let (temp,response) = try await session.download(from:url)
+        defer { try? FileManager.default.removeItem(at:temp) }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.url?.scheme == "https",
+              let host = http.url?.host, ["github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"].contains(host),
+              try verify(Data(contentsOf:temp,options:.mappedIfSafe))
+        else { throw URLError(.cannotDecodeContentData) }
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        let folder = try fm.url(for:.downloadsDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+        let base = url.deletingPathExtension().lastPathComponent
+        for n in 1...100 {
+            let name = n == 1 ? base : base + " (\(n))"
+            let target = folder.appendingPathComponent(name + ".dmg")
+            do {
+                try fm.moveItem(at:temp,to:target)
+                return target
+            } catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+}
+
 struct Release: Decodable {
     let tag_name: String
     let prerelease: Bool
     let draft: Bool
+    struct Asset: Decodable {
+        let name: String
+        let digest: String?
+        let size: Int
+    }
+    var assets: [Asset]? = nil
+    func download(than current:String) -> UpdateDownload? {
+        guard newer(than:current) == true, tag_name.hasPrefix("v") else { return nil }
+        let name = "WindowDismiss-\(tag_name.dropFirst())-arm64.dmg"
+        guard let asset = assets?.first(where: { $0.name == name }),
+              (1...104857600).contains(asset.size),
+              let hash = asset.digest, hash.hasPrefix("sha256:"), hash.count == 71,
+              hash.dropFirst(7).allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let url = URL(string:"https://github.com/egepmr/WindowDismiss/releases/download/\(tag_name)/\(name)")
+        else { return nil }
+        return UpdateDownload(url:url,digest:hash.dropFirst(7).lowercased(),size:asset.size)
+    }
 
     static func components(_ label:String) -> [Int]? {
         let parts = label.dropFirst(label.hasPrefix("v") ? 1 : 0).split(separator:".",omittingEmptySubsequences:false)
@@ -531,14 +588,55 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateItem.target = self
         updateItem.action = checking ? nil : #selector(checkUpdates)
     }
+    private var transfer: Task<Void,Never>?
+    @objc private func cancelDownload() { transfer?.cancel() }
+    private func startDownload(_ download:UpdateDownload) {
+        let panel = NSPanel(contentRect:NSRect(x:0,y:0,width:380,height:138),styleMask:[.titled],backing:.buffered,defer:false)
+        panel.title = "WindowDismiss"
+        panel.isReleasedWhenClosed = false
+        let label = NSTextField(labelWithString:t("Downloading and verifying…","Laden und Überprüfen…","İndiriliyor ve doğrulanıyor…"))
+        label.frame = NSRect(x:24,y:88,width:334,height:24)
+        let progress = NSProgressIndicator(frame:NSRect(x:24,y:65,width:332,height:14))
+        progress.isIndeterminate = true
+        progress.startAnimation(nil)
+        let cancel = NSButton(title:t("Cancel","Abbrechen","İptal"),target:self,action:#selector(cancelDownload))
+        cancel.frame = NSRect(x:241,y:14,width:120,height:34)
+        cancel.keyEquivalent = "\u{1b}"
+        for view in [label,progress,cancel] as [NSView] { panel.contentView?.addSubview(view) }
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        transfer = Task { @MainActor in
+            defer { panel.close(); transfer = nil; checking = false; updateLabel() }
+            do {
+                let file = try await download.save()
+                try Task.checkCancellation()
+                guard NSWorkspace.shared.open(file) else { throw URLError(.cannotOpenFile) }
+                NSApp.terminate(nil)
+            } catch {
+                panel.orderOut(nil)
+                guard !Task.isCancelled else { return }
+                let alert = NSAlert()
+                alert.messageText = t("Couldn’t open the update","Update konnte nicht geöffnet werden","Güncelleme açılamadı")
+                alert.informativeText = t("WindowDismiss is still running. Try again or download the DMG from GitHub.",
+                    "WindowDismiss läuft weiter. Versuche es erneut oder lade die DMG von GitHub.",
+                    "WindowDismiss çalışmaya devam ediyor. Tekrar dene veya DMG dosyasını GitHub’dan indir.")
+                alert.addButton(withTitle:t("Close","Schließen","Kapat"))
+                alert.addButton(withTitle:t("View on GitHub","Auf GitHub ansehen","GitHub’da görüntüle"))
+                NSApp.activate()
+                if alert.runModal() == .alertSecondButtonReturn {
+                    NSWorkspace.shared.open(URL(string:"https://github.com/egepmr/WindowDismiss/releases")!)
+                }
+            }
+        }
+    }
     @objc func checkUpdates() {
         guard !checking else { return }
         checking = true
         updateLabel()
         Task { @MainActor in
             let release = try? await Release.latest()
-            self.checking = false
-            self.updateLabel()
+            defer { if self.transfer == nil { self.checking = false; self.updateLabel() } }
+            let download = release?.download(than:self.installedVersion)
             let alert = NSAlert()
             let current = "v" + self.installedVersion
             var page: URL?
@@ -556,10 +654,23 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 alert.informativeText = self.t("Check your connection or try again later.","Prüfe deine Verbindung oder versuche es später erneut.","Bağlantını kontrol et veya daha sonra tekrar dene.")
                 page = URL(string:"https://github.com/egepmr/WindowDismiss/releases")
             }
+            if download != nil {
+                alert.informativeText += "\n\n" + self.t(
+                    "WindowDismiss will quit after opening the downloaded disk image. Drag the app to Applications and choose Replace.",
+                    "WindowDismiss wird nach dem Öffnen des Downloads beendet. Ziehe die App in „Programme“ und wähle „Ersetzen“.",
+                    "İndirilen disk görüntüsü açılınca WindowDismiss kapanacak. Uygulamayı Uygulamalar klasörüne sürükleyip Değiştir’i seç.")
+                alert.addButton(withTitle:self.t("Download & Quit","Laden und beenden","İndir ve Çık"))
+            }
             if page != nil { alert.addButton(withTitle:self.t("View on GitHub","Auf GitHub ansehen","GitHub’da görüntüle")) }
-            alert.addButton(withTitle:self.t("Close","Schließen","Kapat"))
+            let close = alert.addButton(withTitle:download == nil ? self.t("Close","Schließen","Kapat") : self.t("Later","Später","Daha Sonra"))
+            close.keyEquivalent = "\u{1b}"
             NSApp.activate()
-            if alert.runModal() == .alertFirstButtonReturn, let page { NSWorkspace.shared.open(page) }
+            let answer = alert.runModal()
+            if let download, answer == .alertFirstButtonReturn {
+                self.startDownload(download)
+            } else if let page, answer == (download == nil ? .alertFirstButtonReturn : .alertSecondButtonReturn) {
+                NSWorkspace.shared.open(page)
+            }
         }
     }
     func buildMenu() {
@@ -747,6 +858,16 @@ assert(Controller.resetArguments("io.github.egepmr.WindowDismiss") == ["reset","
 func newer(_ name:String,_ current:String) -> Bool? {
     Release(tag_name:name,prerelease:false,draft:false).newer(than:current)
 }
+var candidate = Release(tag_name:"v0.9.0",prerelease:false,draft:false)
+assert(candidate.download(than:"0.8.1") == nil)
+let testHash = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+candidate.assets = [.init(name:"WindowDismiss-0.9.0-arm64.dmg",digest:testHash,size:3)]
+let update = candidate.download(than:"0.8.1")!
+assert(update.verify(Data("abc".utf8)) && !update.verify(Data("abd".utf8)))
+assert(update.url.lastPathComponent == "WindowDismiss-0.9.0-arm64.dmg")
+assert(candidate.download(than:"0.9.0") == nil)
+candidate.assets = [.init(name:"WindowDismiss-0.9.0-arm64.dmg",digest:nil,size:3)]
+assert(candidate.download(than:"0.8.1") == nil)
 assert(newer("v0.10.0","0.8.0") == true)
 assert(newer("v0.7.1","0.8.0") == false)
 assert(newer("v0.8.0","0.8.0") == false)

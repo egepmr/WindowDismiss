@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Build artifacts
+build/
+*.app/
+*.dmg
+*.dSYM/
+
+# Local files
+/releases/
+/local-tools/
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Environment and signing credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key

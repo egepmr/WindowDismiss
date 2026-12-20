@@ -6,7 +6,7 @@
 
 Close a window or quit an app directly from Mission Control on macOS 27.
 
-**[Download v0.6 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.6/WindowDismiss-0.6-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
+**[Download v0.6.1 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.6.1/WindowDismiss-0.6.1-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
 
 | In Mission Control | Click | Or hover and press |
 | --- | --- | --- |
@@ -17,19 +17,19 @@ Quitting sends a normal quit request. Apps can prompt you to save or cancel. Fin
 
 ## Install from the DMG
 
-WindowDismiss 0.6 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+WindowDismiss 0.6.1 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
 
-1. Download the DMG from the [official v0.6 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.6).
+1. Download the DMG from the [official v0.6.1 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.6.1).
 2. Check the download using the command below. If the check fails, stop and discard the file.
 3. Open the DMG, drag **WindowDismiss** into **Applications**, eject the disk image and open the app from Applications.
 
 <details>
-<summary>Verify the v0.6 download in Terminal</summary>
+<summary>Verify the v0.6.1 download in Terminal</summary>
 
-If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.6-arm64.dmg: OK`.
+If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.6.1-arm64.dmg: OK`.
 
 ```sh
-cd ~/Downloads && echo '1cd5373ddc9492de893e92ad841f071be2503ff07b3c66917985e78060b5ff45  WindowDismiss-0.6-arm64.dmg' | shasum -a 256 -c -
+cd ~/Downloads && echo '6718127e255b3b48a103c60413ee99dc42b379544cc67a2f1b062858c6ad8c9f  WindowDismiss-0.6.1-arm64.dmg' | shasum -a 256 -c -
 ```
 
 A match confirms the file matches the release checksum. It cannot establish that the software is safe.
@@ -59,7 +59,7 @@ This creates an exception for the app. Leave system-wide protections enabled.
 
 Use macOS 27 with Xcode or the Xcode Command Line Tools. The build uses Apple tools and frameworks only. If needed, run `xcode-select --install` first.
 
-1. [Download the v0.6 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.6.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.6/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.6/build.command) before running them.
+1. [Download the v0.6.1 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.6.1.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.6.1/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.6.1/build.command) before running them.
 2. In Finder, right-click the extracted folder and choose **Services → New Terminal at Folder**. Alternatively, type `cd ` with a trailing space in Terminal, drag the folder into Terminal and press Return.
 3. Run this line to build the app and reveal it in Finder.
 
@@ -84,7 +84,7 @@ Accessibility is a broad permission. WindowDismiss uses it to find Mission Contr
 - Pause WindowDismiss, disable X and Q, or enable **Open at Login** from the menu bar. Reopen the app to restore a hidden icon.
 - **Language** follows your primary system language on launch. Choose English, Deutsch, Türkçe or **System Default**. Unsupported languages fall back to English.
 - When shortcuts are enabled, the app registers the physical X and Q keys while it detects eligible thumbnails. Key positions may differ by keyboard layout.
-- Tested on macOS 27.3 with Apple silicon. Window matching depends on the Mission Control accessibility hierarchy. Missing or duplicate titles can prevent matching. Some apps may reject close or quit requests.
+- Tested on macOS 27.3 with Apple silicon. WindowDismiss checks the current desktop on each display using a read-only, undocumented SkyLight interface. If the active desktop cannot be identified, the app hides its controls. Window matching depends on the Mission Control accessibility hierarchy. Missing or duplicate titles can prevent matching. Some apps may reject close or quit requests.
 
 To uninstall, turn off **Open at Login**, revoke access, quit WindowDismiss and move it to the Trash.
 

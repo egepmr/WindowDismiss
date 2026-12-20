@@ -14,18 +14,60 @@ func unpack<T>(_ element: AX, _ name: String, _ type: AXValueType, _ result: ino
     return withUnsafeMutablePointer(to: &result) { AXValueGetValue(v as! AXValue, type, $0) }
 }
 struct Key: Hashable {
+    let space: UInt64
     let bundle: String
     let title: String
     init?(_ id: String, _ title: String) {
         guard let separator = id.range(of: ".space.", options: .backwards),
-              Int(id[separator.upperBound...]) != nil, separator.lowerBound != id.startIndex,
+              let space = UInt64(id[separator.upperBound...]), separator.lowerBound != id.startIndex,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.space = space
         bundle = String(id[..<separator.lowerBound])
         self.title = title
     }
 }
 func unique(_ list: [(Key,CGRect)]) -> [Key:CGRect] {
     Dictionary(grouping: list, by: { $0.0 }).compactMapValues { $0.count == 1 ? $0[0].1 : nil }
+}
+// Read the current Space on each display. Resolve private symbols at runtime
+// so a missing symbol cannot prevent the app from launching.
+enum Spaces {
+    typealias Connection = @convention(c) () -> UInt32
+    typealias CopyDisplays = @convention(c) (UInt32) -> Unmanaged<CFArray>?
+    static let api: (Connection,CopyDisplays)? = {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let connection = dlsym(handle,"SLSMainConnectionID") ?? dlsym(handle,"CGSMainConnectionID"),
+              let displays = dlsym(handle,"SLSCopyManagedDisplaySpaces") ?? dlsym(handle,"CGSCopyManagedDisplaySpaces") else { return nil }
+        return (unsafeBitCast(connection,to:Connection.self),unsafeBitCast(displays,to:CopyDisplays.self))
+    }()
+    static func active() -> [UInt64:[CGRect]] {
+        guard let (connect,copy) = api,
+              let displays = copy(connect())?.takeRetainedValue() as? [[String:Any]] else { return [:] }
+        let screens = NSScreen.screens
+        var result = [UInt64:[CGRect]]()
+        for display in displays {
+            guard let current = display["Current Space"] as? [String:Any],
+                  let id = (current["ManagedSpaceID"] ?? current["id64"]) as? NSNumber,
+                  let name = display["Display Identifier"] as? String else { continue }
+            if displays.count == 1 {
+                result[id.uint64Value] = screens.map { $0.frame }
+                continue
+            }
+            for screen in screens {
+                guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+                      let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue(),
+                      (CFUUIDCreateString(nil,uuid) as String).caseInsensitiveCompare(name) == .orderedSame else { continue }
+                result[id.uint64Value,default:[]].append(screen.frame)
+            }
+        }
+        return result
+    }
+}
+func visible(_ list:[(Key,CGRect)], on active:[UInt64:[CGRect]]) -> [Key:CGRect] {
+    unique(list.filter { key,rect in
+        let center = CGPoint(x:rect.midX,y:rect.midY)
+        return active[key.space]?.contains(where: { $0.contains(center) }) == true
+    })
 }
 func thumbnails() -> [Key:CGRect] {
     guard let manager = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").first,
@@ -44,7 +86,8 @@ func thumbnails() -> [Key:CGRect] {
             list.append((key,CGRect(x:p.x,y:top-p.y-s.height,width:s.width,height:s.height)))
         }
     }
-    return unique(list)
+    guard !list.isEmpty else { return [:] }
+    return visible(list,on:Spaces.active())
 }
 // Recheck the window before acting. Never force quit.
 func closeWindow(_ key: Key) -> Bool {
@@ -230,6 +273,10 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var timer: Timer!
     func applicationDidFinishLaunching(_ notification: Notification) {
         status.button?.image = NSImage(systemSymbolName:"xmark.rectangle", accessibilityDescription:"WindowDismiss")
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(resetSpace(_:)),
+            name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(resetSpace(_:)),
+            name:NSApplication.didChangeScreenParametersNotification,object:nil)
         installKeys()
         buildMenu()
         timer = Timer.scheduledTimer(timeInterval:0.22,target:self,selector:#selector(refresh),userInfo:nil,repeats:true)
@@ -296,10 +343,18 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         return p
     }
+    private var resumeAfter: TimeInterval = 0
+    @objc func resetSpace(_ note:Notification) {
+        resumeAfter = ProcessInfo.processInfo.systemUptime + 0.30
+        frames.removeAll()
+        updateKeys()
+        for panel in panels.values { panel.orderOut(nil) }
+        panels.removeAll()
+    }
     @objc func refresh() {
         let trusted = AXIsProcessTrusted()
         info.title = paused ? t("Paused", "Pausiert", "Duraklatıldı") : trusted ? t("WindowDismiss is active", "WindowDismiss ist aktiv", "WindowDismiss etkin") : t("Accessibility access required", "Zugriff auf Bedienungshilfen erforderlich", "Erişilebilirlik izni gerekiyor")
-        frames = trusted && !paused ? thumbnails() : [:]
+        frames = trusted && !paused && ProcessInfo.processInfo.systemUptime >= resumeAfter ? thumbnails() : [:]
         updateKeys()
         for key in Array(panels.keys) where frames[key] == nil { panels.removeValue(forKey:key)?.orderOut(nil) }
         for (key,r) in frames {
@@ -356,6 +411,18 @@ assert(hovered([a:r],point) == a)
 assert(hovered([a:r,b:r],point) == nil)
 assert(hovered([a:r],CGPoint(x:120,y:20)) == nil)
 assert(hovered([:],point) == nil)
+let other = Key("org.demo.space.43","Belge")!
+let left = CGRect(x:0,y:0,width:500,height:500)
+let right = CGRect(x:500,y:0,width:500,height:500)
+let second = r.offsetBy(dx:550,dy:0)
+assert(a != other)
+assert(visible([(a,r)],on:[43:[left]]).isEmpty)
+assert(visible([(a,r),(other,r)],on:[43:[left]]) == [other:r])
+assert(visible([(a,r),(other,second)],on:[42:[left],43:[right]]).count == 2)
+assert(visible([(a,second)],on:[42:[left],43:[right]]).isEmpty)
+assert(visible([(a,r)],on:[:]).isEmpty)
+assert(visible([(a,r),(a,second)],on:[42:[left,right]]).isEmpty)
+assert(visible([(a,r)],on:[42:[left]]) == [a:r])
 print("OK")
 #else
 let app = NSApplication.shared

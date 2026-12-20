@@ -8,14 +8,20 @@
 
 Close a window or quit an app directly from Mission Control on macOS 27.
 
-**[Download v0.7.1 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.7.1/WindowDismiss-0.7.1-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
+**[Download v0.8.0 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.8.0/WindowDismiss-0.8.0-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
 
 | In Mission Control | Button | Hover and press | Optional mouse shortcut |
 | --- | --- | --- | --- |
-| Close one window | Red × | **X** | Middle click |
+| Close one window | Red × | **W** | Middle click |
 | Quit the app and close all its windows | Blue Q | **Q** | ⌘ + middle click |
 
 Quitting sends a normal quit request. Apps can prompt you to save or cancel. Finder is excluded from quitting.
+
+## New in v0.8.0
+
+- **W replaces X** for closing a window. Hover over the thumbnail and press **W** or **Q** without Command. The red × button still closes a single window.
+- **Check for Updates…** shows the installed version next to the menu item. Click to compare it with the latest public GitHub release.
+- **Repair Accessibility Access…** helps when an old permission entry stops working. [Restore access after an update](#restore-access-after-an-update).
 
 ## Menu bar controls
 
@@ -26,23 +32,25 @@ Open the WindowDismiss menu bar icon to customize these settings. Your choices p
 - **Middle Click to Close** — Press and release the mouse wheel over a thumbnail to close that window while staying in Mission Control.
 - **⌘ + Middle Click to Quit** — Hold Command and middle-click a thumbnail to quit its app while staying in Mission Control.
 
-Both mouse shortcuts are off by default. Enable either one independently. For a minimal setup, select **Never Show** and enable both mouse shortcuts. The X and Q keys have their own switch.
+Both mouse shortcuts are off by default. Enable either one independently. For a minimal setup, select **Never Show** and enable both mouse shortcuts. The W and Q keys have their own switch.
 
 ## Install from the DMG
 
-WindowDismiss 0.7.1 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+WindowDismiss 0.8.0 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
 
-1. Download the DMG from the [official v0.7.1 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.7.1).
+1. Download the DMG from the [official v0.8.0 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.8.0).
 2. Check the download using the command below. If the check fails, stop and discard the file.
 3. If updating, quit WindowDismiss first. Open the DMG, drag **WindowDismiss** into **Applications**, eject the disk image and open the app from Applications.
 
-<details>
-<summary>Verify the v0.7.1 download in Terminal</summary>
+**Updating?** If the buttons disappear or shortcuts stop working, [restore access after an update](#restore-access-after-an-update).
 
-If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.7.1-arm64.dmg: OK`.
+<details>
+<summary>Verify the v0.8.0 download in Terminal</summary>
+
+If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.8.0-arm64.dmg: OK`.
 
 ```sh
-cd ~/Downloads && echo '422aaa8d8ed6ca0f9f484687ac798649acba6d73009685470d55c9d89a9ea8b5  WindowDismiss-0.7.1-arm64.dmg' | shasum -a 256 -c -
+cd ~/Downloads && echo '221a2f4f64c3de8dcc38ba43b9e1a15ceb977ed4772d4a28d422b09d129d503a  WindowDismiss-0.8.0-arm64.dmg' | shasum -a 256 -c -
 ```
 
 A match confirms the file matches the release checksum. It cannot establish that the software is safe.
@@ -72,7 +80,7 @@ This creates an exception for the app. Leave system-wide protections enabled.
 
 Use macOS 27 with Xcode or the Xcode Command Line Tools. The build uses Apple tools and frameworks only. If needed, run `xcode-select --install` first.
 
-1. [Download the v0.7.1 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.7.1.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.7.1/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.7.1/build.command) before running them.
+1. [Download the v0.8.0 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.8.0.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.8.0/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.8.0/build.command) before running them.
 2. In Finder, right-click the extracted folder and choose **Services → New Terminal at Folder**. Alternatively, type `cd ` with a trailing space in Terminal, drag the folder into Terminal and press Return.
 3. Run this line to build the app and reveal it in Finder.
 
@@ -84,33 +92,50 @@ Drag the selected app into **Applications** and open it. Rebuilding can change t
 
 ## Privacy and permissions
 
-**WindowDismiss works offline.** The app makes no network requests, sends no analytics and captures no screenshots. It handles window titles and positions in memory. Language, display and shortcut preferences are saved locally.
+**Window management works offline.** **Check for Updates…** shows the installed version and contacts GitHub only when clicked. The request retrieves the latest public release without sending window titles or preferences. GitHub receives standard connection information such as your IP address. If an update is available, you can open the release page yourself. There are no automatic checks, downloads or installations.
+
+The app sends no analytics and captures no screenshots. It handles window titles and positions in memory. Language, display and shortcut preferences are saved locally.
 
 Accessibility is a broad permission. WindowDismiss uses it to find Mission Control thumbnails, match them to windows by app and title, and press the selected window’s close button. The Q action asks the matching app to quit. You can inspect these operations in [main.swift](main.swift).
 
 When either mouse shortcut is enabled and eligible Mission Control thumbnails are present, WindowDismiss uses a mouse event tap. It intercepts matching middle clicks so they do not dismiss Mission Control. Other mouse buttons pass through.
 
 1. If you trust the app, click its menu bar icon and choose **Open Accessibility Settings…**. Enable **WindowDismiss** in the panel that opens. The panel name varies across macOS versions.
-2. Open Mission Control with **Control–Up Arrow** or a trackpad gesture. Try **X** on a disposable window first.
+2. Open Mission Control with **Control–Up Arrow** or a trackpad gesture. Try **W** on a disposable window first.
 3. To revoke access, return to the same settings panel and disable or remove WindowDismiss.
+
+## Restore access after an update
+
+macOS may still list WindowDismiss in System Settings while denying access to the updated app. Locally signed builds can have a different signature after each update.
+
+1. Quit any older copy. Eject the DMG and open **WindowDismiss** from **Applications**. If the menu bar icon is hidden, open the app again.
+2. Click the menu bar icon. If it says **Accessibility access required**, choose **Repair Accessibility Access…**. This option only appears when macOS reports missing access.
+3. Choose **Reset and Open Settings**. This clears only WindowDismiss’s Accessibility entry. You still decide whether to grant access.
+4. **No permission prompt?** On macOS 27.3 a separate prompt may never appear. WindowDismiss opens System Settings if access is still missing. You can also open **System Settings → Privacy & Security → System & App Protection Override** manually. On earlier versions look for **Accessibility**.
+5. Click **+** and select **WindowDismiss** under **Recently Requested**, or choose the installed copy from **Applications**. Review the requested access and approve only if you trust the app.
+6. Confirm the menu says **WindowDismiss is active**. Open Mission Control and try the red × on a disposable window.
+
+**Still stuck?** If a stale entry remains, select only WindowDismiss in that panel, remove it with **−**, then use **+** to add the installed copy again. Reopen WindowDismiss if it closed. If the menu already says the app is active, check that it is not paused, **Button Visibility** is set to **Always Visible**, and the W/Q shortcuts are enabled.
+
+Local builds use ad hoc signing by default. To reuse an existing signing identity across builds, run `WINDOWDISMISS_SIGN_IDENTITY="Your signing identity" zsh build.command`. Changing signing identities can require fresh approval.
 
 ## Preferences and limitations
 
-- Pause WindowDismiss, disable X and Q, or enable **Open at Login** from the menu bar. Reopen the app to restore a hidden icon.
+- Pause WindowDismiss, disable W and Q, or enable **Open at Login** from the menu bar. Reopen the app to restore a hidden icon.
 - **Language** follows your primary system language on launch. Choose English, Deutsch, Türkçe or **System Default**. Unsupported languages fall back to English.
-- When shortcuts are enabled, the app registers the physical X and Q keys while it detects eligible thumbnails. Key positions may differ by keyboard layout.
+- When shortcuts are enabled, the app registers the physical W and Q keys while it detects eligible thumbnails. Key positions may differ by keyboard layout.
 - Tested on macOS 27.3 with Apple silicon. WindowDismiss checks the current desktop on each display using a read-only, undocumented SkyLight interface. If the active desktop cannot be identified, the app hides its controls. Window matching depends on the Mission Control accessibility hierarchy. Missing or duplicate titles can prevent matching. Some apps may reject close or quit requests.
 
 To uninstall, turn off **Open at Login**, revoke access, quit WindowDismiss and move it to the Trash.
 
 ## Development
 
-Run `xcrun swift -D TEST main.swift` to test language selection, login item states, window matching, pointer targeting, key repeat handling, button visibility, sizing and middle-click actions. To regenerate the icon, run `zsh icon.command` before building.
+Run `xcrun swift -D TEST main.swift` to test version comparisons, permission reset scope, language selection, login item states, window matching, pointer targeting, key repeat handling, button visibility, sizing and middle-click actions. To regenerate the icon, run `zsh icon.command` before building.
 
 ## License
 
 Copyright © 2026 egepmr.
 
-Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.7.1](https://github.com/egepmr/WindowDismiss/tree/v0.7.1).
+Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.8.0](https://github.com/egepmr/WindowDismiss/tree/v0.8.0).
 
 Releases through **v0.7.0** remain available under their original [MIT license](https://github.com/egepmr/WindowDismiss/blob/v0.7.0/LICENSE). This change does not alter the terms of those releases.

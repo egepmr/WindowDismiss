@@ -1,4 +1,4 @@
-WindowDismiss 0.7.1
+WindowDismiss 0.8.0
 Copyright (C) 2026 egepmr
 SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -16,8 +16,7 @@ You should have received a copy of the GNU General Public License
 along with WindowDismiss. If not, see <https://www.gnu.org/licenses/>.
 
 Corresponding source and build instructions
-https://github.com/egepmr/WindowDismiss/tree/v0.7.1
-https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.7.1.zip
+https://github.com/egepmr/WindowDismiss
 
 For this version, run "zsh build.command" in the extracted source
 directory on macOS 27 with Xcode or the Xcode Command Line Tools.

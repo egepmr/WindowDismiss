@@ -202,6 +202,43 @@ enum Language:String, CaseIterable {
     }
 }
 
+struct Release: Decodable {
+    let tag_name: String
+    let prerelease: Bool
+    let draft: Bool
+
+    static func components(_ label:String) -> [Int]? {
+        let parts = label.dropFirst(label.hasPrefix("v") ? 1 : 0).split(separator:".",omittingEmptySubsequences:false)
+        guard (2...3).contains(parts.count) else { return nil }
+        var values = [Int]()
+        for part in parts {
+            guard part.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int(part) else { return nil }
+            values.append(value)
+        }
+        if values.count == 2 { values.append(0) }
+        return values
+    }
+    func newer(than current:String) -> Bool? {
+        guard !draft, !prerelease, let installed = Self.components(current),
+              let latest = Self.components(tag_name) else { return nil }
+        return installed.lexicographicallyPrecedes(latest)
+    }
+    static func latest() async throws -> Release {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 15
+        let session = URLSession(configuration:config)
+        defer { session.finishTasksAndInvalidate() }
+        var request = URLRequest(url:URL(string:"https://api.github.com/repos/egepmr/WindowDismiss/releases/latest")!)
+        request.setValue("WindowDismiss",forHTTPHeaderField:"User-Agent")
+        request.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
+        let (data,response) = try await session.data(for:request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(Self.self,from:data)
+    }
+}
+
 class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var mode = DisplayMode(rawValue:UserDefaults.standard.string(forKey:"displayMode") ?? "") ?? .always
     var size = ButtonSize(rawValue:UserDefaults.standard.string(forKey:"buttonSize") ?? "") ?? .medium
@@ -444,18 +481,18 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard handlerReady, registrations.isEmpty else { return }
-        for code in [kVK_ANSI_X,kVK_ANSI_Q] {
+        for code in [kVK_ANSI_W,kVK_ANSI_Q] {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature:0x50584D43,id:UInt32(code))
             guard RegisterEventHotKey(UInt32(code),0,id,GetApplicationEventTarget(),0,&ref) == noErr, let ref else {
                 registrations.forEach { UnregisterEventHotKey($0) }
                 registrations.removeAll()
-                keyItem.title = t("X and Q unavailable", "X und Q nicht verfügbar", "X ve Q tuşlarıyla kapat (tuşlar kullanılamıyor)")
+                keyItem.title = t("W and Q unavailable", "W und Q nicht verfügbar", "W ve Q tuşlarıyla kapat (tuşlar kullanılamıyor)")
                 return
             }
             registrations.append(ref)
         }
-        keyItem.title = t("Use X to Close and Q to Quit", "Mit X schließen und mit Q beenden", "X ve Q tuşlarıyla kapat")
+        keyItem.title = t("Use W to Close and Q to Quit", "Mit W schließen und mit Q beenden", "W ve Q tuşlarıyla kapat")
     }
     func handle(_ code:UInt32,down:Bool) {
         guard keysEnabled, !paused, registrations.count == 2,
@@ -464,7 +501,7 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let key = hovered(frames,point), let old = frames[key] else { return }
         let current = thumbnails()
         guard current[key] == old, hovered(current,point) == key else { return }
-        if code == UInt32(kVK_ANSI_X) { perform(key) }
+        if code == UInt32(kVK_ANSI_W) { perform(key) }
         if code == UInt32(kVK_ANSI_Q), key.bundle != "com.apple.finder" { quitTarget(key) }
     }
     let status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -484,6 +521,47 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer = Timer.scheduledTimer(timeInterval:0.22,target:self,selector:#selector(refresh),userInfo:nil,repeats:true)
         refresh()
     }
+    let installedVersion = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "?"
+    let updateItem = NSMenuItem()
+    private var checking = false
+    func updateLabel() {
+        let title = checking ? t("Checking for Updates…","Suche nach Updates…","Güncellemeler denetleniyor…")
+            : t("Check for Updates…","Nach Updates suchen…","Güncellemeleri denetle…")
+        updateItem.title = title + "   ·   v" + installedVersion
+        updateItem.target = self
+        updateItem.action = checking ? nil : #selector(checkUpdates)
+    }
+    @objc func checkUpdates() {
+        guard !checking else { return }
+        checking = true
+        updateLabel()
+        Task { @MainActor in
+            let release = try? await Release.latest()
+            self.checking = false
+            self.updateLabel()
+            let alert = NSAlert()
+            let current = "v" + self.installedVersion
+            var page: URL?
+            if let release, let newer = release.newer(than:self.installedVersion) {
+                let latest = release.tag_name
+                alert.messageText = newer
+                    ? self.t("Update available","Update verfügbar","Yeni sürüm mevcut")
+                    : self.t("No newer release available","Keine neuere Version verfügbar","Daha yeni sürüm yok")
+                alert.informativeText = self.t("Installed","Installiert","Kurulu sürüm") + "  " + current + "\nGitHub  " + latest
+                if newer {
+                    page = URL(string:"https://github.com/egepmr/WindowDismiss/releases/tag/" + latest)
+                }
+            } else {
+                alert.messageText = self.t("Couldn’t check for updates","Updateprüfung fehlgeschlagen","Güncellemeler denetlenemedi")
+                alert.informativeText = self.t("Check your connection or try again later.","Prüfe deine Verbindung oder versuche es später erneut.","Bağlantını kontrol et veya daha sonra tekrar dene.")
+                page = URL(string:"https://github.com/egepmr/WindowDismiss/releases")
+            }
+            if page != nil { alert.addButton(withTitle:self.t("View on GitHub","Auf GitHub ansehen","GitHub’da görüntüle")) }
+            alert.addButton(withTitle:self.t("Close","Schließen","Kapat"))
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn, let page { NSWorkspace.shared.open(page) }
+        }
+    }
     func buildMenu() {
         language = choice.flatMap(Language.init(rawValue:)) ?? languageForSystem
         status.menu?.removeAllItems()
@@ -493,17 +571,25 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle:name,action:action,keyEquivalent:"").target = self
         }
         add(t("Open Accessibility Settings…", "Bedienungshilfen öffnen…", "Erişilebilirlik ayarlarını aç…"),#selector(settings))
+        repairItem.title = t("Repair Accessibility Access…","Zugriff auf Bedienungshilfen reparieren…","Erişilebilirlik iznini onar…")
+        repairItem.action = #selector(repairAccess)
+        repairItem.target = self
+        repairItem.isHidden = AXIsProcessTrusted() || resettingAccess
+        menu.addItem(repairItem)
         menu.addItem(.separator())
         menu.delegate = self
         loginItem.target = self
         loginItem.action = #selector(toggleLogin)
         menu.addItem(loginItem)
-        keyItem.title = t("Use X to Close and Q to Quit", "Mit X schließen und mit Q beenden", "X ve Q tuşlarıyla kapat")
+        keyItem.title = t("Use W to Close and Q to Quit", "Mit W schließen und mit Q beenden", "W ve Q tuşlarıyla kapat")
         menu.addItem(.separator())
         addControls(to:menu)
         menu.addItem(keyItem)
         menu.addItem(.separator())
         addLanguages(to:menu)
+        updateLabel()
+        menu.addItem(updateItem)
+        menu.addItem(.separator())
         menuNeedsUpdate(menu)
         add(paused ? t("Resume","Fortsetzen","Sürdür") : t("Pause", "Pausieren", "Duraklat"),#selector(toggle))
         add(t("Hide Icon (reopen app to restore)", "Symbol ausblenden (zum Einblenden App erneut öffnen)", "Simgeyi gizle (geri getirmek için uygulamayı aç)"),#selector(hide))
@@ -516,8 +602,81 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func hide() { status.isVisible = false }
     @objc func quit() { NSApp.terminate(nil) }
+    let repairItem = NSMenuItem()
+    private var resettingAccess = false
+    static func resetArguments(_ identifier:String?) -> [String]? {
+        guard let identifier, identifier == "io.github.egepmr.WindowDismiss" else { return nil }
+        return ["reset","Accessibility",identifier]
+    }
+    private func requestAccess() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+    @objc func repairAccess() {
+        guard !resettingAccess, !AXIsProcessTrusted(),
+              let args = Self.resetArguments(Bundle.main.bundleIdentifier) else { return }
+        let alert = NSAlert()
+        alert.messageText = t("Reset Accessibility for WindowDismiss?", "Bedienungshilfen für WindowDismiss zurücksetzen?", "WindowDismiss’in Erişilebilirlik kaydı sıfırlansın mı?")
+        let panel = if #available(macOS 27.3, *) {
+            "System & App Protection Override"
+        } else {
+            t("Accessibility","Bedienungshilfen","Erişilebilirlik")
+        }
+        alert.informativeText = t(
+            "Only WindowDismiss’s Accessibility entry will be reset. If no prompt appears, System Settings will open.\n\nIn \(panel), click + and select WindowDismiss under Recently Requested or choose it from Applications. Review the requested access before approving.",
+            "Nur der Zugriff von WindowDismiss wird zurückgesetzt. Falls keine Anfrage erscheint, öffnen sich die Systemeinstellungen.\n\nKlicke unter „\(panel)“ auf +, wähle WindowDismiss aus den letzten Anfragen oder aus dem Ordner Programme und prüfe die Berechtigung.",
+            "Yalnızca WindowDismiss’in Erişilebilirlik kaydı sıfırlanacak. İzin penceresi gelmezse Sistem Ayarları açılacak.\n\n“\(panel)” bölümünde + düğmesine bas. Son isteklerden veya Uygulamalar klasöründen WindowDismiss’i seç. Onaylamadan önce istenen yetkiyi kontrol et.")
+        alert.addButton(withTitle:t("Cancel","Abbrechen","İptal"))
+        alert.addButton(withTitle:t("Reset and Open Settings","Zurücksetzen und Einstellungen öffnen","Sıfırla ve ayarları aç"))
+        NSApp.activate()
+        guard alert.runModal() == .alertSecondButtonReturn, !AXIsProcessTrusted() else { return }
+        resettingAccess = true
+        repairItem.isHidden = true
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath:"/usr/bin/tccutil")
+        process.arguments = args
+        process.terminationHandler = { process in
+            let ok = process.terminationStatus == 0
+            DispatchQueue.main.async { self.finishRepair(ok) }
+        }
+        do { try process.run() } catch { finishRepair(false) }
+    }
+    private func finishRepair(_ ok:Bool) {
+        if ok {
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.4) {
+                if !AXIsProcessTrusted() { self.requestAccess() }
+                DispatchQueue.main.asyncAfter(deadline:.now()+1.2) {
+                    self.resettingAccess = false
+                    self.refresh()
+                    if !AXIsProcessTrusted() { self.settings() }
+                }
+            }
+            return
+        }
+        resettingAccess = false
+        refresh()
+        guard !AXIsProcessTrusted() else { return }
+        let alert = NSAlert()
+        alert.messageText = t("Couldn’t reset access","Zugriff konnte nicht zurückgesetzt werden","İzin kaydı sıfırlanamadı")
+        alert.informativeText = t(
+            "Remove the old WindowDismiss entry in System Settings, then add WindowDismiss from Applications.",
+            "Entferne den alten WindowDismiss-Eintrag in den Systemeinstellungen und füge WindowDismiss aus Programme erneut hinzu.",
+            "Sistem Ayarları’nda eski WindowDismiss kaydını kaldır, ardından Uygulamalar klasöründen WindowDismiss’i yeniden ekle.")
+        alert.addButton(withTitle:t("Open Settings","Einstellungen öffnen","Ayarları aç"))
+        alert.addButton(withTitle:t("Close","Schließen","Kapat"))
+        if alert.runModal() == .alertFirstButtonReturn { settings() }
+    }
     @objc func settings() {
-        NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        if !NSWorkspace.shared.open(url) {
+            let alert = NSAlert()
+            alert.messageText = t("Open System Settings manually","Systemeinstellungen manuell öffnen","Sistem Ayarları’nı elle aç")
+            alert.informativeText = t("In Privacy & Security, open System & App Protection Override or Accessibility. Click + to add WindowDismiss from Applications.",
+                "Öffne unter Datenschutz & Sicherheit den Bereich für App-Steuerung oder Bedienungshilfen. Füge WindowDismiss mit + hinzu.",
+                "Gizlilik ve Güvenlik altında System & App Protection Override veya Erişilebilirlik bölümünü aç. + ile WindowDismiss’i ekle.")
+            NSApp.activate()
+            alert.runModal()
+        }
     }
     @objc func toggle(_ item:NSMenuItem) {
         paused.toggle()
@@ -557,6 +716,7 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func refresh() {
         let trusted = AXIsProcessTrusted()
+        repairItem.isHidden = trusted || resettingAccess
         info.title = paused ? t("Paused", "Pausiert", "Duraklatıldı") : trusted ? t("WindowDismiss is active", "WindowDismiss ist aktiv", "WindowDismiss etkin") : t("Accessibility access required", "Zugriff auf Bedienungshilfen erforderlich", "Erişilebilirlik izni gerekiyor")
         frames = trusted && !paused && ProcessInfo.processInfo.systemUptime >= resumeAfter ? thumbnails() : [:]
         updateKeys()
@@ -581,6 +741,19 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 #if TEST
+assert(Controller.resetArguments(nil) == nil)
+assert(Controller.resetArguments("com.apple.Finder") == nil)
+assert(Controller.resetArguments("io.github.egepmr.WindowDismiss") == ["reset","Accessibility","io.github.egepmr.WindowDismiss"])
+func newer(_ name:String,_ current:String) -> Bool? {
+    Release(tag_name:name,prerelease:false,draft:false).newer(than:current)
+}
+assert(newer("v0.10.0","0.8.0") == true)
+assert(newer("v0.7.1","0.8.0") == false)
+assert(newer("v0.8.0","0.8.0") == false)
+assert(newer("v0.8","0.8.0") == false)
+assert(newer("v1.0.0-beta","0.8.0") == nil)
+assert(newer("v1..0","0.8.0") == nil)
+assert(Release(tag_name:"v1.0.0",prerelease:true,draft:false).newer(than:"0.8.0") == nil)
 assert(Language.resolve(nil,system:"tr-TR") == .tr)
 assert(Language.resolve(nil,system:"de_AT") == .de)
 assert(Language.resolve(nil,system:"fr-FR") == .en)
@@ -596,7 +769,7 @@ assert(a.bundle == "org.demo" && a != b)
 assert(Key("mc.spaces","Belge") == nil && Key("org.demo.space.1"," ") == nil)
 assert(unique([(a,.zero),(a,.zero),(b,.zero)]) == [b:.zero])
 var latch = KeyLatch()
-for code in [UInt32(kVK_ANSI_X),UInt32(kVK_ANSI_Q)] {
+for code in [UInt32(kVK_ANSI_W),UInt32(kVK_ANSI_Q)] {
     assert(latch.accept(code,down:true))
     assert(!latch.accept(code,down:true))
     assert(!latch.accept(code,down:false))

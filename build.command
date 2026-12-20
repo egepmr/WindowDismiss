@@ -11,7 +11,8 @@ cp LICENSE NOTICE.txt "$app/Contents/Resources/"
 cp WindowDismiss.icns "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 xcrun swiftc -swift-version 5 -module-cache-path "${TMPDIR:-/tmp}/WindowDismiss-cache" main.swift -o "$app/Contents/MacOS/WindowDismiss"
-codesign --force --sign - "$app"
+# Use a consistent signing identity across releases when available.
+codesign --force --sign "${WINDOWDISMISS_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 mkdir -p build
 ditto --noextattr "$app" build/WindowDismiss.app

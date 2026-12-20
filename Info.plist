@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIconFile</key><string>WindowDismiss.icns</string>
+<key>CFBundleName</key><string>WindowDismiss</string>
+<key>CFBundleIdentifier</key><string>io.github.egepmr.WindowDismiss</string>
+<key>CFBundleExecutable</key><string>WindowDismiss</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.6</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>27.0</string>
+</dict></plist>

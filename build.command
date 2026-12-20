@@ -1,0 +1,15 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}"
+stage=$(mktemp -d)
+app="$stage/WindowDismiss.app"
+mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/Resources"
+cp WindowDismiss.icns "$app/Contents/Resources/"
+cp Info.plist "$app/Contents/"
+xcrun swiftc -swift-version 5 -module-cache-path "${TMPDIR:-/tmp}/WindowDismiss-cache" main.swift -o "$app/Contents/MacOS/WindowDismiss"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+mkdir -p build
+ditto --noextattr "$app" build/WindowDismiss.app
+codesign --verify build/WindowDismiss.app

@@ -1,4 +1,4 @@
-WindowDismiss 0.8.0
+WindowDismiss 0.8.1
 Copyright (C) 2026 egepmr
 SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -19,4 +19,4 @@ Corresponding source and build instructions
 https://github.com/egepmr/WindowDismiss
 
 For this version, run "zsh build.command" in the extracted source
-directory on macOS 27 with Xcode or the Xcode Command Line Tools.
+directory on an Apple silicon Mac with Xcode or the Xcode Command Line Tools.

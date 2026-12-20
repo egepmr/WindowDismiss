@@ -132,6 +132,62 @@ func hovered(_ frames:[Key:CGRect],_ point:CGPoint) -> Key? {
     return hits.count == 1 ? hits.first?.key : nil
 }
 
+enum DisplayMode: String, CaseIterable {
+    case always, hover, never
+    func targets(_ frames:[Key:CGRect], at point:CGPoint) -> [Key:CGRect] {
+        switch self {
+        case .always: return frames
+        case .never: return [:]
+        case .hover:
+            guard let key = hovered(frames,point), let rect = frames[key] else { return [:] }
+            return [key:rect]
+        }
+    }
+}
+
+enum ButtonSize: String, CaseIterable {
+    case small, medium, large
+    var diameter:CGFloat {
+        switch self { case .small: return 18; case .medium: return 24; case .large: return 32 }
+    }
+    func layout(_ rect:CGRect, finder:Bool) -> (CGFloat,Bool) {
+        let side = min(diameter,rect.height-6,rect.width-6)
+        return (side,!finder && rect.width >= 2*side+12)
+    }
+}
+
+enum MouseAction: Equatable { case close, quit }
+enum MouseResult: Equatable {
+    case pass, consume, run(MouseAction,Key,CGRect)
+}
+struct MiddleClick {
+    private var start: (Key, CGRect, CGPoint, MouseAction)?
+    private var dragged = false
+
+    mutating func process(button:Int, type:CGEventType, flags:CGEventFlags, at point:CGPoint,
+                          frames:[Key:CGRect], close:Bool, quit:Bool) -> MouseResult {
+        guard button == 2 else { return .pass }
+        if type == .otherMouseDown {
+            start = nil
+            dragged = false
+            let modifiers = flags.intersection([.maskCommand,.maskAlternate,.maskControl,.maskShift])
+            guard let key = hovered(frames,point), let rect = frames[key] else { return .pass }
+            let action: MouseAction
+            if modifiers.isEmpty && close { action = .close }
+            else if modifiers == .maskCommand && quit && key.bundle != "com.apple.finder" { action = .quit }
+            else { return .pass }
+            start = (key,rect,point,action)
+            return .consume
+        }
+        guard let (key,rect,origin,action) = start else { return .pass }
+        if hypot(origin.x-point.x,origin.y-point.y) > 5 { dragged = true }
+        if type == .otherMouseDragged { return .consume }
+        guard type == .otherMouseUp else { return .pass }
+        start = nil
+        guard !dragged, frames[key] == rect, hovered(frames,point) == key else { return .consume }
+        return .run(action,key,rect)
+    }
+}
 enum Language:String, CaseIterable {
     case en, de, tr
     static func resolve(_ choice:String?, system:String) -> Language {
@@ -145,6 +201,150 @@ enum Language:String, CaseIterable {
 }
 
 class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    var mode = DisplayMode(rawValue:UserDefaults.standard.string(forKey:"displayMode") ?? "") ?? .always
+    var size = ButtonSize(rawValue:UserDefaults.standard.string(forKey:"buttonSize") ?? "") ?? .medium
+    var middleEnabled = UserDefaults.standard.bool(forKey:"middleClose")
+    private var hoverTimer: Timer?
+    var middleQuit = UserDefaults.standard.bool(forKey:"middleQuit")
+    private var mouseTap: CFMachPort?
+    private var middle = MiddleClick()
+
+    func addControls(to menu:NSMenu) {
+        func submenu(_ title:String,_ names:[String],_ index:Int?,_ action:Selector) {
+            let root = NSMenuItem(title:title,action:nil,keyEquivalent:"")
+            let list = NSMenu()
+            root.submenu = list
+            menu.addItem(root)
+            for (i,name) in names.enumerated() {
+                let item = list.addItem(withTitle:name,action:action,keyEquivalent:"")
+                item.target = self
+                item.tag = i
+                item.state = i == index ? .on : .off
+            }
+        }
+        submenu(t("Button Visibility","Sichtbarkeit der Tasten","Düğme görünürlüğü"),[
+            t("Always Visible","Immer anzeigen","Her zaman göster"),
+            t("Show on Hover","Bei Mauszeigerkontakt anzeigen","İmleç üzerindeyken göster"),
+            t("Never Show","Nie anzeigen","Hiç gösterme")
+        ],DisplayMode.allCases.firstIndex(of:mode),#selector(changeMode))
+        submenu(t("Button Size","Tastengröße","Düğme boyutu"),[
+            t("Small","Klein","Küçük"),t("Medium","Mittel","Orta"),t("Large","Groß","Büyük")
+        ],ButtonSize.allCases.firstIndex(of:size),#selector(changeSize))
+        let item = menu.addItem(withTitle:t("Middle Click to Close","Fenster mit Mittelklick schließen","Orta tıkla pencereyi kapat"),action:#selector(toggleMiddle),keyEquivalent:"")
+        item.target = self
+        item.state = middleEnabled ? .on : .off
+        let quit = menu.addItem(withTitle:t("⌘ + Middle Click to Quit","App mit ⌘ + Mittelklick beenden","⌘ + orta tıkla uygulamadan çık"),action:#selector(toggleMiddleQuit),keyEquivalent:"")
+        quit.target = self
+        quit.state = middleQuit ? .on : .off
+    }
+    @objc func changeMode(_ item:NSMenuItem) {
+        mode = DisplayMode.allCases[item.tag]
+        UserDefaults.standard.set(mode.rawValue,forKey:"displayMode")
+        buildMenu()
+        refresh()
+    }
+    @objc func changeSize(_ item:NSMenuItem) {
+        size = ButtonSize.allCases[item.tag]
+        UserDefaults.standard.set(size.rawValue,forKey:"buttonSize")
+        buildMenu()
+        refresh()
+    }
+    @objc func toggleMiddle(_ item:NSMenuItem) {
+        middleEnabled.toggle()
+        UserDefaults.standard.set(middleEnabled,forKey:"middleClose")
+        item.state = middleEnabled ? .on : .off
+        refresh()
+    }
+    @objc func toggleMiddleQuit(_ item:NSMenuItem) {
+        middleQuit.toggle()
+        UserDefaults.standard.set(middleQuit,forKey:"middleQuit")
+        item.state = middleQuit ? .on : .off
+        refresh()
+    }
+    private func receiveMouse(_ type:CGEventType,_ event:CGEvent) -> Bool {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            middle = MiddleClick()
+            if let tap = mouseTap { CGEvent.tapEnable(tap:tap,enable:true) }
+            return false
+        }
+        guard !paused, event.getIntegerValueField(.mouseEventButtonNumber) == 2,
+              let top = NSScreen.screens.first?.frame.maxY else { return false }
+        let point = CGPoint(x:event.location.x,y:top-event.location.y)
+        switch middle.process(button:2,type:type,flags:event.flags,at:point,frames:frames,
+                              close:middleEnabled,quit:middleQuit) {
+        case .pass: return false
+        case .consume: return true
+        case let .run(action,key,rect):
+            // Return from the event tap before any blocking Accessibility work.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.paused, self.frames[key] == rect,
+                      action == .quit ? self.middleQuit : self.middleEnabled else { return }
+                let current = thumbnails()
+                guard current[key] == rect, hovered(current,point) == key else { return }
+                if action == .quit { self.quitTarget(key) } else { self.perform(key) }
+            }
+            return true
+        }
+    }
+    private func syncMouse() {
+        guard (middleEnabled || middleQuit) && !frames.isEmpty else {
+            if let tap = mouseTap {
+                CGEvent.tapEnable(tap:tap,enable:false)
+                CFMachPortInvalidate(tap)
+                mouseTap = nil
+            }
+            middle = MiddleClick()
+            return
+        }
+        guard mouseTap == nil else { return }
+        let types:[CGEventType] = [.otherMouseDown,.otherMouseUp,.otherMouseDragged]
+        let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+        guard let tap = CGEvent.tapCreate(tap:.cgSessionEventTap,place:.headInsertEventTap,
+            options:.defaultTap,eventsOfInterest:mask,callback:{ _,type,event,context in
+                if let context {
+                    let owner = Unmanaged<Controller>.fromOpaque(context).takeUnretainedValue()
+                    if owner.receiveMouse(type,event) { return nil }
+                }
+                return Unmanaged.passUnretained(event)
+            },userInfo:Unmanaged.passUnretained(self).toOpaque()),
+              let source = CFMachPortCreateRunLoopSource(nil,tap,0) else {
+            info.title = t("Middle click unavailable","Mittelklick nicht verfügbar","Orta tık kullanılamıyor")
+            return
+        }
+        mouseTap = tap
+        CFRunLoopAddSource(CFRunLoopGetMain(),source,.commonModes)
+        CGEvent.tapEnable(tap:tap,enable:true)
+    }
+    private func syncControls() {
+        syncMouse()
+        if mode == .hover && !frames.isEmpty {
+            if hoverTimer == nil {
+                hoverTimer = Timer.scheduledTimer(withTimeInterval:1.0/30,repeats:true) { [weak self] _ in self?.render() }
+            }
+        } else {
+            hoverTimer?.invalidate()
+            hoverTimer = nil
+        }
+        render()
+    }
+    private func render() {
+        let targets = mode.targets(frames,at:NSEvent.mouseLocation)
+        for key in Array(panels.keys) where targets[key] == nil { panels.removeValue(forKey:key)?.orderOut(nil) }
+        for (key,r) in targets {
+            let (side,both) = size.layout(r,finder:key.bundle == "com.apple.finder")
+            let width = both ? 2*side+6 : side
+            if let old = panels[key], old.frame.size != CGSize(width:width,height:side) {
+                old.orderOut(nil)
+                panels.removeValue(forKey:key)
+            }
+            let p = panels[key] ?? panel(side:side,both:both)
+            panels[key] = p
+            let origin = NSPoint(x:r.minX+3,y:r.maxY-side-3)
+            if p.frame.origin != origin { p.setFrameOrigin(origin) }
+            if !p.isVisible { p.orderFrontRegardless() }
+        }
+    }
+
     var choice = UserDefaults.standard.string(forKey:"language")
     var language = Language.en
     func t(_ en:String,_ de:String,_ tr:String) -> String {
@@ -297,7 +497,10 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loginItem.action = #selector(toggleLogin)
         menu.addItem(loginItem)
         keyItem.title = t("Use X to Close and Q to Quit", "Mit X schließen und mit Q beenden", "X ve Q tuşlarıyla kapat")
+        menu.addItem(.separator())
+        addControls(to:menu)
         menu.addItem(keyItem)
+        menu.addItem(.separator())
         addLanguages(to:menu)
         menuNeedsUpdate(menu)
         add(paused ? t("Resume","Fortsetzen","Sürdür") : t("Pause", "Pausieren", "Duraklat"),#selector(toggle))
@@ -319,23 +522,23 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.title = paused ? t("Resume", "Fortsetzen", "Sürdür") : t("Pause", "Pausieren", "Duraklat")
         refresh()
     }
-    func panel() -> NSPanel {
-        let p = NSPanel(contentRect:NSRect(x:0,y:0,width:54,height:24),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    func panel(side:CGFloat,both:Bool) -> NSPanel {
+        let p = NSPanel(contentRect:NSRect(x:0,y:0,width:both ? 2*side+6 : side,height:side),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         p.level = .screenSaver
         p.collectionBehavior = [.canJoinAllSpaces,.stationary,.ignoresCycle,.fullScreenAuxiliary]
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hidesOnDeactivate = false
-        for i in 0...1 {
-            let b = Cross(frame:NSRect(x:i*30,y:0,width:24,height:24))
+        for i in 0..<(both ? 2 : 1) {
+            let b = Cross(frame:NSRect(x:CGFloat(i)*(side+6),y:0,width:side,height:side))
             b.tag = i
             b.isBordered = false
             let label = i == 0 ? t("Close Window", "Fenster schließen", "Pencereyi kapat") : t("Quit App and Close All Its Windows", "App beenden und alle zugehörigen Fenster schließen", "Uygulamadan çık ve tüm pencerelerini kapat")
             b.toolTip = label
-            b.image = NSImage(systemSymbolName:i == 0 ? "xmark.circle.fill" : "q.circle.fill",accessibilityDescription:label)?.withSymbolConfiguration(.init(pointSize:20,weight:.bold))
+            b.image = NSImage(systemSymbolName:i == 0 ? "xmark.circle.fill" : "q.circle.fill",accessibilityDescription:label)?.withSymbolConfiguration(.init(pointSize:side*5/6,weight:.bold))
             b.contentTintColor = i == 0 ? .systemRed : .systemBlue
             b.wantsLayer = true
-            b.layer?.cornerRadius = 12
+            b.layer?.cornerRadius = side/2
             b.layer?.backgroundColor = NSColor.white.cgColor
             b.target = self
             b.action = #selector(click)
@@ -348,22 +551,14 @@ class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         resumeAfter = ProcessInfo.processInfo.systemUptime + 0.30
         frames.removeAll()
         updateKeys()
-        for panel in panels.values { panel.orderOut(nil) }
-        panels.removeAll()
+        syncControls()
     }
     @objc func refresh() {
         let trusted = AXIsProcessTrusted()
         info.title = paused ? t("Paused", "Pausiert", "Duraklatıldı") : trusted ? t("WindowDismiss is active", "WindowDismiss ist aktiv", "WindowDismiss etkin") : t("Accessibility access required", "Zugriff auf Bedienungshilfen erforderlich", "Erişilebilirlik izni gerekiyor")
         frames = trusted && !paused && ProcessInfo.processInfo.systemUptime >= resumeAfter ? thumbnails() : [:]
         updateKeys()
-        for key in Array(panels.keys) where frames[key] == nil { panels.removeValue(forKey:key)?.orderOut(nil) }
-        for (key,r) in frames {
-            let p = panels[key] ?? panel()
-            panels[key] = p
-            p.contentView?.subviews.last?.isHidden = key.bundle == "com.apple.finder" || r.width < 60
-            p.setFrameOrigin(NSPoint(x:r.minX+3,y:r.maxY-27))
-            if !p.isVisible { p.orderFrontRegardless() }
-        }
+        syncControls()
     }
     func perform(_ key:Key) {
         guard let old = frames[key], thumbnails()[key] == old, closeWindow(key) else { NSSound.beep(); return }
@@ -423,6 +618,44 @@ assert(visible([(a,second)],on:[42:[left],43:[right]]).isEmpty)
 assert(visible([(a,r)],on:[:]).isEmpty)
 assert(visible([(a,r),(a,second)],on:[42:[left,right]]).isEmpty)
 assert(visible([(a,r)],on:[42:[left]]) == [a:r])
+let windows = [a:r,b:second]
+assert(DisplayMode.always.targets(windows,at:point) == windows)
+assert(DisplayMode.hover.targets(windows,at:point) == [a:r])
+assert(DisplayMode.hover.targets(windows,at:CGPoint(x:570,y:20)) == [b:second])
+assert(DisplayMode.hover.targets(windows,at:CGPoint(x:400,y:20)).isEmpty)
+assert(DisplayMode.hover.targets([a:r,b:r],at:point).isEmpty)
+assert(DisplayMode.never.targets(windows,at:point).isEmpty)
+assert(ButtonSize.allCases.map { $0.diameter } == [18,24,32])
+for size in ButtonSize.allCases {
+    assert(size.layout(r,finder:false).1)
+    assert(!size.layout(r,finder:true).1)
+    let tiny = size.layout(CGRect(x:0,y:0,width:33,height:31),finder:false)
+    assert(tiny.0 <= 25 && !tiny.1)
+}
+var mouse = MiddleClick()
+func testMouse(_ type:CGEventType,_ flags:CGEventFlags = [],_ pt:CGPoint = point,
+               _ rects:[Key:CGRect] = windows,button:Int = 2,close:Bool = true,quit:Bool = true) -> MouseResult {
+    mouse.process(button:button,type:type,flags:flags,at:pt,frames:rects,close:close,quit:quit)
+}
+assert(testMouse(.otherMouseUp) == .pass)
+assert(testMouse(.otherMouseDown) == .consume)
+assert(testMouse(.otherMouseUp) == .run(.close,a,r))
+assert(testMouse(.otherMouseUp) == .pass)
+assert(testMouse(.otherMouseDown,.maskCommand,close:false) == .consume)
+assert(testMouse(.otherMouseUp,close:false) == .run(.quit,a,r))
+assert(testMouse(.otherMouseDown,.maskCommand,quit:false) == .pass)
+assert(testMouse(.otherMouseDown,close:false) == .pass)
+assert(testMouse(.otherMouseDown,button:3) == .pass)
+assert(testMouse(.otherMouseDown,[.maskShift,.maskCommand]) == .pass)
+assert(testMouse(.otherMouseDown,[],CGPoint(x:450,y:200)) == .pass)
+assert(testMouse(.otherMouseDown,.maskCommand,point,[Key("com.apple.finder.space.42","Home")!:r]) == .pass)
+assert(testMouse(.otherMouseDown) == .consume)
+assert(testMouse(.otherMouseDragged,[],CGPoint(x:60,y:50)) == .consume)
+assert(testMouse(.otherMouseUp) == .consume)
+assert(testMouse(.otherMouseDown) == .consume)
+assert(testMouse(.otherMouseUp,[],point,[other:r]) == .consume)
+assert(testMouse(.otherMouseDown) == .consume)
+assert(testMouse(.otherMouseUp,[],point,[:]) == .consume)
 print("OK")
 #else
 let app = NSApplication.shared

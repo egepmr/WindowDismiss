@@ -1,5 +1,9 @@
 # WindowDismiss
 
+![Animated demo showing X closing one document and Q quitting the editor while Calculator stays open](windowdismiss.gif)
+
+*Animated example · Three documents in one editor and a separate calculator.*
+
 Close a window or quit an app directly from Mission Control on macOS 27.
 
 **[Download v0.6 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.6/WindowDismiss-0.6-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
@@ -45,9 +49,11 @@ For an **unverified developer** or **Apple cannot check for malicious software**
 2. Scroll down to **Security** and check that the blocked app is **WindowDismiss**.
 3. If **Open Anyway** is available, select it. Review the confirmation and choose **Open** only if you want to allow this app.
 
-![Illustrated guide to Privacy and Security, the blocked app name and Open Anyway](open-anyway.svg)
+<img src="https://cdsassets.apple.com/live/7WUAS350/images/macos/sequoia/macos-sequoia-system-settings-privacy-and-security-open-app-anyway.png" alt="Apple screenshot of Privacy and Security with Open Anyway highlighted" width="600">
 
-This creates an exception for the app. Leave system-wide protections enabled. See [Apple’s instructions and screenshot](https://support.apple.com/en-us/102445).
+*Screenshot courtesy of [Apple Support](https://support.apple.com/en-us/102445). Apple shows “Example App” on macOS Sequoia. Look for WindowDismiss on your Mac. The layout may differ on macOS 27.*
+
+This creates an exception for the app. Leave system-wide protections enabled.
 
 ## Build and run
 

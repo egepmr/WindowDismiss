@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Copyright (C) 2026 egepmr
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -eu
 cd "${0:A:h}"
 dir=$(mktemp -d)

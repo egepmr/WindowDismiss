@@ -1,3 +1,5 @@
+// Copyright (C) 2026 egepmr
+// SPDX-License-Identifier: GPL-3.0-or-later
 import Carbon.HIToolbox
 import Cocoa
 import ServiceManagement

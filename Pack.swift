@@ -1,3 +1,5 @@
+// Copyright (C) 2026 egepmr
+// SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 func chunk(_ id:String,_ data:Data) -> Data {
     var length = UInt32(data.count+8).bigEndian

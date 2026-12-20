@@ -1,3 +1,5 @@
+// Copyright (C) 2026 egepmr
+// SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 let image = NSImage(size:NSSize(width:1024,height:1024))
 image.lockFocus()

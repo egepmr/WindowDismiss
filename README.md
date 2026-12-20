@@ -34,6 +34,16 @@ Open the WindowDismiss menu bar icon to customize these settings. Your choices p
 
 Both mouse shortcuts are off by default. Enable either one independently. For a minimal setup, select **Never Show** and enable both mouse shortcuts. The W and Q keys have their own switch.
 
+## 🌐 Supported Languages
+
+- 🇬🇧 English
+- 🇩🇪 Deutsch
+- 🇹🇷 Türkçe
+
+WindowDismiss automatically uses your primary system language if supported. Otherwise, it defaults to English.
+
+To change languages, open **Language** in the WindowDismiss menu bar menu. Choose **System Default** to follow your Mac’s language again.
+
 ## Install from the DMG
 
 WindowDismiss 0.8.0 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
@@ -122,7 +132,6 @@ Local builds use ad hoc signing by default. To reuse an existing signing identit
 ## Preferences and limitations
 
 - Pause WindowDismiss, disable W and Q, or enable **Open at Login** from the menu bar. Reopen the app to restore a hidden icon.
-- **Language** follows your primary system language on launch. Choose English, Deutsch, Türkçe or **System Default**. Unsupported languages fall back to English.
 - When shortcuts are enabled, the app registers the physical W and Q keys while it detects eligible thumbnails. Key positions may differ by keyboard layout.
 - Tested on macOS 27.3 with Apple silicon. WindowDismiss checks the current desktop on each display using a read-only, undocumented SkyLight interface. If the active desktop cannot be identified, the app hides its controls. Window matching depends on the Mission Control accessibility hierarchy. Missing or duplicate titles can prevent matching. Some apps may reject close or quit requests.
 

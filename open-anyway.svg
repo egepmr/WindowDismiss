@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="278" viewBox="0 0 880 278" role="img" aria-labelledby="title">
+<title id="title">After a verification warning, select Privacy and Security, locate WindowDismiss and choose Open Anyway only if trusted.</title>
+<rect width="880" height="278" rx="22" fill="#111b32"/>
+<g font-family="Helvetica,Arial,sans-serif">
+<text x="30" y="37" font-size="16" font-weight="bold" fill="#aac9ff">SYSTEM SETTINGS</text>
+<text x="846" y="37" text-anchor="end" font-size="15" fill="#becae2">Illustration · Labels may vary</text>
+<rect x="26" y="57" width="828" height="192" rx="15" fill="#f6f8fc"/>
+<path d="M288 57V249" stroke="#cad3e2"/>
+<rect x="40" y="122" width="234" height="48" rx="10" fill="#135cc2"/>
+<g fill="#fff" font-size="18" font-weight="bold"><text x="54" y="153">1   Privacy &amp; Security</text></g>
+<g fill="#182741" font-size="19" font-weight="bold"><text x="315" y="99">Security</text></g>
+<rect x="314" y="117" width="515" height="91" rx="12" fill="#e6edf8"/>
+<text x="332" y="155" font-size="19" font-weight="bold" fill="#182741">2   WindowDismiss</text>
+<text x="358" y="181" font-size="16" fill="#405273">Check the app name</text>
+<rect x="612" y="139" width="195" height="46" rx="12" fill="#135cc2"/>
+<text x="709" y="168" text-anchor="middle" font-size="18" font-weight="bold" fill="white">3   Open Anyway</text>
+</g></svg>

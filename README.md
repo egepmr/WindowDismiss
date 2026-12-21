@@ -8,7 +8,7 @@
 
 Close a window or quit an app directly from Mission Control on Apple silicon Macs running macOS 15 or later. [Check compatibility](#compatibility).
 
-**[Download v0.9.0 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.9.0/WindowDismiss-0.9.0-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
+**[Download v0.9.1 for Apple silicon](https://github.com/egepmr/WindowDismiss/releases/download/v0.9.1/WindowDismiss-0.9.1-arm64.dmg)** · [Build from source](#build-and-run) · [First launch](#first-launch) · [Privacy](#privacy-and-permissions)
 
 | In Mission Control | Button | Hover and press | Optional mouse shortcut |
 | --- | --- | --- | --- |
@@ -17,12 +17,13 @@ Close a window or quit an app directly from Mission Control on Apple silicon Mac
 
 Quitting sends a normal quit request. Apps can prompt you to save or cancel. Finder is excluded from quitting.
 
-## New in v0.9.0
+## New in v0.9.1
 
-- **Guided installation.** Follow the arrow in the DMG to drag WindowDismiss into Applications. When updating, choose **Replace** to avoid a second copy.
-- **Download & Quit.** Starting with v0.9.0, you can download a newer release directly from the menu bar. WindowDismiss checks the file size and SHA-256 against GitHub’s release metadata, opens the DMG and quits so you can replace the app.
+- **Chrome window closing.** Use **W**, the red **×** or middle click to close a normal or Incognito window in Mission Control. **Q** still quits the app.
+- **Same title, different windows.** WindowDismiss now uses window IDs when available, so it can distinguish two windows showing the same page even when their titles match.
+- **Localized browser titles.** When window IDs are unavailable, WindowDismiss recognizes common browser suffixes and localized Chrome Incognito labels. It skips ambiguous matches.
 
-**Coming from v0.8.1 or earlier?** [Install v0.9.0 manually](#install-from-the-dmg) this time. Download & Quit will be available for the next update.
+**Updating from v0.9.0?** Choose **Check for Updates… → Download & Quit**, drag WindowDismiss to Applications and choose **Replace**. For v0.8.1 and earlier, [download and install the DMG manually](#install-from-the-dmg).
 
 ## Compatibility
 
@@ -65,25 +66,25 @@ To change languages, open **Language** in the WindowDismiss menu bar menu. Choos
 
 ## Install from the DMG
 
-WindowDismiss 0.9.0 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+WindowDismiss 0.9.1 is signed locally (ad hoc). It has no Apple Developer ID signature or Apple notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
 
-1. Download the DMG from the [official v0.9.0 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.9.0).
+1. Download the DMG from the [official v0.9.1 release](https://github.com/egepmr/WindowDismiss/releases/tag/v0.9.1).
 2. Check the download using the command below. If the check fails, stop and discard the file.
 3. If an older copy is running, quit it from the menu bar. Open the DMG.
 4. Drag **WindowDismiss** onto **Applications**. If Finder asks, choose **Replace**. **Keep Both** leaves two copies installed.
 5. Eject the disk image and launch **WindowDismiss** from Applications.
 
-**Using Download & Quit?** The app saves the verified DMG in Downloads and opens it for you. Continue at step 4. If you cancel the download or verification fails, the app stays open.
+**Using Download & Quit?** WindowDismiss downloads the DMG to Downloads, checks its size and SHA-256 against GitHub’s release metadata, opens it and quits. Continue at step 4. If you cancel the download or verification fails, the app stays open.
 
 **Updating?** If the buttons disappear or shortcuts stop working, [restore access after an update](#restore-access-after-an-update).
 
 <details>
-<summary>Verify the v0.9.0 download in Terminal</summary>
+<summary>Verify the v0.9.1 download in Terminal</summary>
 
-If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.9.0-arm64.dmg: OK`.
+If you saved the file in Downloads, run this command. Expect `WindowDismiss-0.9.1-arm64.dmg: OK`.
 
 ```sh
-cd ~/Downloads && echo 'da992a19fbe6e30734684b0862a06eeb14195deb14a08df4d9a355f53cdc3569  WindowDismiss-0.9.0-arm64.dmg' | shasum -a 256 -c -
+cd ~/Downloads && echo '998a8bbedc536f39bb84ad7e48c84d50e3b04ca0977f52ddc37743148fed9341  WindowDismiss-0.9.1-arm64.dmg' | shasum -a 256 -c -
 ```
 
 A match confirms the file matches the release checksum. It cannot establish that the software is safe.
@@ -113,7 +114,7 @@ This creates an exception for the app. Leave system-wide protections enabled.
 
 Build on an Apple silicon Mac with Xcode or the Xcode Command Line Tools. The build script reads the deployment target from `LSMinimumSystemVersion` in `Info.plist`. The build uses Apple tools and frameworks only. If needed, run `xcode-select --install` first.
 
-1. [Download the v0.9.0 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.9.0.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.9.0/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.9.0/build.command) before running them.
+1. [Download the v0.9.1 source ZIP](https://github.com/egepmr/WindowDismiss/archive/refs/tags/v0.9.1.zip) and extract it. Review [main.swift](https://github.com/egepmr/WindowDismiss/blob/v0.9.1/main.swift) and [build.command](https://github.com/egepmr/WindowDismiss/blob/v0.9.1/build.command) before running them.
 2. In Finder, right-click the extracted folder and choose **Services → New Terminal at Folder**. Alternatively, type `cd ` with a trailing space in Terminal, drag the folder into Terminal and press Return.
 3. Run this line to build the app and reveal it in Finder.
 
@@ -127,9 +128,9 @@ Drag the selected app into **Applications** and open it. Rebuilding can change t
 
 **Window management works offline.** **Check for Updates…** shows the installed version and contacts GitHub only when clicked. The request retrieves the latest public release without sending window titles or preferences. GitHub receives standard connection information such as your IP address. Choosing **Download & Quit** requests the DMG from GitHub. Checks and downloads require your action. Installation is always manual.
 
-The app sends no analytics and captures no screenshots. It handles window titles and positions in memory. Language, display and shortcut preferences are saved locally.
+The app sends no analytics and captures no screenshots. It handles window IDs, positions and, when needed, titles in memory. Language, display and shortcut preferences are saved locally.
 
-Accessibility is a broad permission. WindowDismiss uses it to find Mission Control thumbnails, match them to windows by app and title, and press the selected window’s close button. The Q action asks the matching app to quit. You can inspect these operations in [main.swift](main.swift).
+Accessibility is a broad permission. WindowDismiss uses it to find Mission Control thumbnails, match them to windows of the same app by window ID or, when unavailable, by title, and press the selected window’s close button. The Q action asks the matching app to quit. You can inspect these operations in [main.swift](main.swift).
 
 When either mouse shortcut is enabled and eligible Mission Control thumbnails are present, WindowDismiss uses a mouse event tap. It intercepts matching middle clicks so they do not dismiss Mission Control. Other mouse buttons pass through.
 
@@ -156,7 +157,8 @@ Local builds use ad hoc signing by default. To reuse an existing signing identit
 
 - Pause WindowDismiss, disable W and Q, or enable **Open at Login** from the menu bar. Reopen the app to restore a hidden icon.
 - When shortcuts are enabled, the app registers the physical W and Q keys while it detects eligible thumbnails. Key positions may differ by keyboard layout.
-- Tested on macOS 27.3 with Apple silicon. WindowDismiss checks the current desktop on each display using a read-only, undocumented SkyLight interface. If the active desktop cannot be identified, the app hides its controls. Window matching depends on the Mission Control accessibility hierarchy. Missing or duplicate titles can prevent matching. Some apps may reject close or quit requests.
+- Tested on macOS 27.3 with Apple silicon. WindowDismiss checks the current desktop on each display using a read-only, undocumented SkyLight interface. If the active desktop cannot be identified, the app hides its controls.
+- Window matching depends on the Mission Control accessibility hierarchy. The thumbnail’s `wid` attribute and the `_AXUIElementGetWindow` function are undocumented and may vary across macOS versions. When available, window IDs distinguish even identically titled windows. An ID mismatch cancels the close request. Without ID support, WindowDismiss requires a unique title match and recognizes common browser title suffixes. Missing or ambiguous titles can prevent matching in this mode. Some apps may reject close or quit requests.
 
 To uninstall, turn off **Open at Login**, revoke access, quit WindowDismiss and move it to the Trash.
 
@@ -170,6 +172,6 @@ To package the DMG, install `dmgbuild==1.6.5` in a Python virtual environment, a
 
 Copyright © 2026 egepmr.
 
-Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.9.0](https://github.com/egepmr/WindowDismiss/tree/v0.9.0).
+Starting with **v0.7.1**, WindowDismiss is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (**GPL-3.0-or-later**). See the [license notice](NOTICE.txt) and [corresponding source for v0.9.1](https://github.com/egepmr/WindowDismiss/tree/v0.9.1).
 
 Releases through **v0.7.0** remain available under their original [MIT license](https://github.com/egepmr/WindowDismiss/blob/v0.7.0/LICENSE). This change does not alter the terms of those releases.

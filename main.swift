@@ -16,21 +16,55 @@ func unpack<T>(_ element: AX, _ name: String, _ type: AXValueType, _ result: ino
     guard let v = read(element,name), CFGetTypeID(v) == AXValueGetTypeID() else { return false }
     return withUnsafeMutablePointer(to: &result) { AXValueGetValue(v as! AXValue, type, $0) }
 }
+// Both the Mission Control "wid" attribute and this AX bridge are undocumented.
+// Resolve it lazily so other macOS versions can still use title matching.
+enum WindowIDs {
+    static func parse(_ raw:Any?) -> CGWindowID? {
+        let value:CGWindowID?
+        if let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
+            value = CGWindowID(exactly:n)
+        } else if let s = raw as? String {
+            value = CGWindowID(s)
+        } else { return nil }
+        guard let value, value != kCGNullWindowID else { return nil }
+        return value
+    }
+    typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    static let get: GetWindow? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern:-2), "_AXUIElementGetWindow") else { return nil }
+        return unsafeBitCast(symbol,to:GetWindow.self)
+    }()
+    static func id(_ ax:AX) -> CGWindowID? {
+        var number: CGWindowID = 0
+        guard let get, get(ax,&number) == .success, number != 0 else { return nil }
+        return number
+    }
+}
+
 struct Key: Hashable {
     let space: UInt64
     let bundle: String
     let title: String
-    init?(_ id: String, _ title: String) {
+    let windowID: CGWindowID?
+    init?(_ id: String, _ title: String, windowID:CGWindowID? = nil) {
         guard let separator = id.range(of: ".space.", options: .backwards),
               let space = UInt64(id[separator.upperBound...]), separator.lowerBound != id.startIndex,
-              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+              windowID != kCGNullWindowID,
+              windowID != nil || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.windowID = windowID
         self.space = space
         bundle = String(id[..<separator.lowerBound])
-        self.title = title
+        self.title = windowID == nil ? title : ""
     }
 }
 func unique(_ list: [(Key,CGRect)]) -> [Key:CGRect] {
-    Dictionary(grouping: list, by: { $0.0 }).compactMapValues { $0.count == 1 ? $0[0].1 : nil }
+    let ids = list.compactMap { $0.0.windowID }
+    let counts = Dictionary(ids.map { ($0,1) },uniquingKeysWith:+)
+    return Dictionary(grouping:list,by:{ $0.0 }).compactMapValues { rows in
+        guard rows.count == 1 else { return nil }
+        if let id = rows[0].0.windowID, counts[id] != 1 { return nil }
+        return rows[0].1
+    }
 }
 // Read the current Space on each display. Resolve private symbols at runtime
 // so a missing symbol cannot prevent the app from launching.
@@ -82,8 +116,12 @@ func thumbnails() -> [Key:CGRect] {
         for item in children(display) {
             var p = CGPoint.zero, s = CGSize.zero
             guard read(item,"AXRole") as? String == "AXButton",
-                  let id = read(item,"AXIdentifier") as? String,
-                  let title = read(item,"AXTitle") as? String, let key = Key(id,title),
+                  let id = read(item,"AXIdentifier") as? String else { continue }
+            let raw = WindowIDs.get == nil ? nil : read(item,"wid")
+            let number = WindowIDs.parse(raw)
+            guard raw == nil || number != nil else { continue }
+            let title = number == nil ? (read(item,"AXTitle") as? String ?? "") : ""
+            guard let key = Key(id,title,windowID:number),
                   unpack(item,"AXPosition",.cgPoint,&p), unpack(item,"AXSize",.cgSize,&s),
                   s.width > 30, s.height > 30 else { continue }
             list.append((key,CGRect(x:p.x,y:top-p.y-s.height,width:s.width,height:s.height)))
@@ -92,6 +130,61 @@ func thumbnails() -> [Key:CGRect] {
     guard !list.isEmpty else { return [:] }
     return visible(list,on:Spaces.active())
 }
+// Only remove a known browser suffix at the boundary, never arbitrary page text.
+enum BrowserTitle {
+    static func names(for bundle:String) -> [String] {
+        switch bundle {
+        case "com.google.Chrome": return ["Google Chrome", "Chrome"]
+        case "com.google.Chrome.beta": return ["Google Chrome Beta"]
+        case "com.google.Chrome.dev": return ["Google Chrome Dev"]
+        case "com.google.Chrome.canary": return ["Google Chrome Canary"]
+        case "org.chromium.Chromium": return ["Chromium"]
+        case "com.microsoft.edgemac": return ["Microsoft Edge"]
+        case "com.brave.Browser": return ["Brave"]
+        case "org.mozilla.firefox": return ["Mozilla Firefox"]
+        default: return []
+        }
+    }
+
+    static func matches(_ title:String, thumbnail:String, bundle:String) -> Bool {
+        let names = names(for:bundle)
+        guard !names.isEmpty else { return false }
+        let separators = [" - ", " – ", " — "]
+        for name in names {
+            for separator in separators {
+                let suffix = separator + name
+                if title == thumbnail + suffix || thumbnail == title + suffix { return true }
+            }
+        }
+        // Chrome may append a localized private/profile label after the brand.
+        // Match the delimiters, not the language of the label.
+        guard bundle == "com.google.Chrome" else { return false }
+        for (opening,closing) in [(" (",")"), ("(",")"), ("（","）")] where title.hasSuffix(closing) {
+            guard let start = title.range(of:opening,options:.backwards) else { continue }
+            let annotation = title[start.upperBound..<title.index(before:title.endIndex)]
+            guard !annotation.isEmpty, !annotation.contains(")"), !annotation.contains("）") else { continue }
+            let base = String(title[..<start.lowerBound])
+            let marker = String(title[start.lowerBound...])
+            let endings = names.flatMap { name in separators.map { $0 + name } }
+            if let ending = endings.first(where: { base.hasSuffix($0) }) {
+                let page = String(base.dropLast(ending.count))
+                if !page.isEmpty && (thumbnail == page || thumbnail == base || thumbnail == page + marker) { return true }
+            }
+            if base == "„" + thumbnail + "– „Google Chrome““" { return true }
+        }
+        return false
+    }
+}
+func matchesTitle(_ title:String?, key:Key) -> Bool {
+    guard let title, !title.isEmpty else { return false }
+    return title == key.title || BrowserTitle.matches(title,thumbnail:key.title,bundle:key.bundle)
+}
+
+// An ID mismatch is a stale or unrelated window. Never retry by title.
+func matchesWindow(_ key:Key, id:CGWindowID?, title:@autoclosure () -> String?) -> Bool {
+    if let expected = key.windowID { return id == expected }
+    return matchesTitle(title(),key:key)
+}
 // Recheck the window before acting. Never force quit.
 func closeWindow(_ key: Key) -> Bool {
     let apps = NSRunningApplication.runningApplications(withBundleIdentifier:key.bundle)
@@ -99,11 +192,15 @@ func closeWindow(_ key: Key) -> Bool {
     let root = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(root,0.3)
     guard let windows = read(root,"AXWindows") as? [AX] else { return false }
-    let matches = windows.filter { read($0,"AXTitle") as? String == key.title }
+    func matchesTarget(_ window:AX) -> Bool {
+        let id = key.windowID == nil ? nil : WindowIDs.id(window)
+        return matchesWindow(key,id:id,title:read(window,"AXTitle") as? String)
+    }
+    let matches = windows.filter(matchesTarget)
     guard matches.count == 1, let window = matches.first,
           read(window,"AXMinimized") as? Bool == false,
           let value = read(window,"AXCloseButton"), CFGetTypeID(value) == AXUIElementGetTypeID(),
-          read(window,"AXTitle") as? String == key.title else { return false }
+          matchesTarget(window) else { return false }
     let button = value as! AX
     return read(button,"AXEnabled") as? Bool == true &&
            AXUIElementPerformAction(button,kAXPressAction as CFString) == .success
@@ -884,6 +981,51 @@ assert(LoginAction(.enabled) == .disable)
 assert(LoginAction(.notRegistered) == .enable)
 assert(LoginAction(.requiresApproval) == .settings)
 assert(LoginAction(.notFound) == .enable)
+let chrome = Key("com.google.Chrome.space.42","Example")!
+assert(chrome.bundle == "com.google.Chrome")
+assert(chrome == Key("com.google.Chrome.space.42","Example"))
+assert(chrome != Key("com.google.Chrome.helper.space.42","Example"))
+assert(chrome != Key("com.google.Chrome.app.demo.space.42","Example"))
+assert(matchesTitle("Example - Google Chrome",key:chrome))
+assert(matchesTitle("Example",key:Key("com.google.Chrome.space.42","Example – Google Chrome")!))
+assert(!matchesTitle("Another Example - Google Chrome",key:chrome))
+assert(!matchesTitle("Example - Google Chrome",key:Key("com.apple.Safari.space.42","Example")!))
+assert(!matchesTitle(nil,key:chrome))
+assert(["Example","Example - Google Chrome"].filter { matchesTitle($0,key:chrome) }.count == 2)
+for marker in [" (Incognito)", " (Gizli mod)", " (anonym)", " (Navigation privée)", " (incógnito)", "（シークレット モード）", "（无痕）"] {
+    let privateTitle = "Example - Google Chrome" + marker
+    assert(matchesTitle(privateTitle,key:chrome))
+    assert(matchesTitle(privateTitle,key:Key("com.google.Chrome.space.42","Example" + marker)!))
+    assert(!matchesTitle(privateTitle,key:Key("com.apple.Safari.space.42","Example")!))
+    assert(!matchesTitle("Other - Google Chrome" + marker,key:chrome))
+    let samePage = ["Example - Google Chrome",privateTitle]
+    assert(samePage.filter { matchesTitle($0,key:chrome) }.count == 2)
+}
+assert(!matchesTitle("Example - Google Chrome (Office) other",key:chrome))
+assert(!matchesTitle("Example - Google Chrome ()",key:chrome))
+assert(matchesTitle("Example - Chrome (시크릿 모드)",key:chrome))
+assert(matchesTitle("Example — Mozilla Firefox",key:Key("org.mozilla.firefox.space.42","Example")!))
+assert(WindowIDs.parse(NSNumber(value:123)) == 123 && WindowIDs.parse("42") == 42)
+assert(WindowIDs.parse(nil) == nil && WindowIDs.parse(NSNumber(value:true)) == nil)
+assert(WindowIDs.parse(NSNumber(value:0)) == nil && WindowIDs.parse("-1") == nil)
+assert(WindowIDs.parse(NSNumber(value:4.5)) == nil && WindowIDs.parse("4294967296") == nil)
+let identified = Key("com.google.Chrome.space.42","Example",windowID:123)!
+let twin = Key("com.google.Chrome.space.42","Example",windowID:124)!
+let stale = Key("com.google.Chrome.space.42","Changed",windowID:123)!
+assert(Key("com.google.Chrome.space.42","",windowID:123) != nil)
+assert(Key("com.google.Chrome.space.42","Example",windowID:0) == nil)
+assert(unique([(identified,.zero),(twin,.zero)]).count == 2)
+assert(identified == stale)
+assert(unique([(identified,.zero),(stale,.zero)]).isEmpty)
+assert(identified != Key("com.google.Chrome.space.43","Example",windowID:123))
+assert(identified != Key("org.other.space.42","Example",windowID:123))
+assert(matchesWindow(identified,id:123,title:"Other"))
+assert(matchesWindow(identified,id:123,title:nil))
+assert(!matchesWindow(identified,id:124,title:"Example"))
+assert(!matchesWindow(identified,id:nil,title:"Example"))
+assert(matchesWindow(chrome,id:nil,title:"Example"))
+assert(!matchesTitle("Example (Incognito)",key:chrome))
+assert(matchesTitle("Example (notes) - Google Chrome (Incognito)",key:Key("com.google.Chrome.space.42","Example (notes)")!))
 let a = Key("org.demo.space.42","Belge")!
 let b = Key("org.other.space.42","Belge")!
 assert(a.bundle == "org.demo" && a != b)
@@ -902,6 +1044,9 @@ assert(hovered([a:r],point) == a)
 assert(hovered([a:r,b:r],point) == nil)
 assert(hovered([a:r],CGPoint(x:120,y:20)) == nil)
 assert(hovered([:],point) == nil)
+let identicalTitles = [identified:r, twin:r.offsetBy(dx:120,dy:0)]
+assert(hovered(identicalTitles, point) == identified)
+assert(hovered(identicalTitles, CGPoint(x:170,y:50)) == twin)
 let other = Key("org.demo.space.43","Belge")!
 let left = CGRect(x:0,y:0,width:500,height:500)
 let right = CGRect(x:500,y:0,width:500,height:500)
